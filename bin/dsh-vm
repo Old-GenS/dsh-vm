@@ -7,7 +7,10 @@
 #   dsh-vm exec <run-dir> -- <cmd...>
 #                           run a command (e.g. an Acceptance check) in a VM on the run's files,
 #                           with the network but without the API key
-#   dsh-vm apply <run-dir>  copy the run's changes into the repo as uncommitted changes
+#   dsh-vm scan <run-dir>   check the run's changes for your API keys and risky code (no network)
+#   dsh-vm apply <run-dir> [--yes]
+#                           scan, then copy the run's changes into the repo as uncommitted changes;
+#                           a known key refuses, warnings need --yes
 #   dsh-vm clean <run-dir>  delete a run (or --all)
 #   dsh-vm list             list runs
 #   dsh-vm log [run-dir]    follow a run's log live (default: the newest run); Ctrl+C stops watching
@@ -203,7 +206,55 @@ cmd_run() {
   return "$status"
 }
 
+# The output scan (image/scan, vendored from agent-hive): reads a patch file, prints one finding
+# per line (BLOCK|WARN, kind, file, detail; secrets masked) and exits 0 clean, 1 warnings, 2 a
+# known key, 3 when it could not run. It runs in a plain container with no network and a read-only
+# root: it is our code reading text, never the agent's code. The secrets are the host's own key
+# values, fed on stdin (never the container's environment or config) and never printed: the DeepSeek key every run is given, plus
+# any other provider or GitHub token set here (add more variable names in DSH_VM_SCAN_VARS).
+SCAN_VARS="DEEPSEEK_API_KEY ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GROQ_API_KEY MISTRAL_API_KEY XAI_API_KEY GH_TOKEN GITHUB_TOKEN ${DSH_VM_SCAN_VARS:-}"
+scan_patch() {
+  local patch=$1 secrets="" var
+  for var in $SCAN_VARS; do
+    [[ -n ${!var:-} ]] && secrets+="${!var}"$'\n'
+  done
+  podman image exists "$IMAGE" || die "image $IMAGE not found; run: dsh-vm build"
+  printf '%s' "$secrets" | podman run --rm -i --network none --read-only \
+    -v "$patch:/scan/run.patch:ro,Z" "$IMAGE" \
+    sh -c 'test -f /opt/scan/scan.ts || { echo "scan: /opt/scan missing; run: dsh-vm build" >&2; exit 3; }; exec node /opt/scan/scan.ts /scan/run.patch'
+}
+
+# Print findings for people: one line each, blocks first.
+show_findings() {
+  local level kind file detail
+  while IFS=$'\t' read -r level kind file detail; do
+    [[ -n $level ]] || continue
+    printf '  %-5s %-16s %s — %s\n' "$level" "$kind" "$file" "$detail" >&2
+  done < <(sort -s -k1,1 -- "$1")
+}
+
+cmd_scan() {
+  local dir; dir=$(run_dir "${1:-}")
+  local patch out status=0
+  patch=$(mktemp); out=$(mktemp)
+  export_patch "$dir" >"$patch" || { rm -f -- "$patch" "$out"; die "couldn't export the run's changes"; }
+  scan_patch "$patch" >"$out" || status=$?
+  case $status in
+    0) echo "dsh-vm: scan clean" >&2 ;;
+    1) echo "dsh-vm: scan found warnings (review before applying):" >&2; show_findings "$out" ;;
+    2) echo "dsh-vm: scan BLOCKED: the changes contain one of your API keys:" >&2; show_findings "$out" ;;
+    *) echo "dsh-vm: the scan could not run (exit $status)" >&2 ;;
+  esac
+  rm -f -- "$patch" "$out"
+  return "$status"
+}
+
 cmd_apply() {
+  local yes=0 args=() a
+  for a in "$@"; do
+    if [[ $a == --yes ]]; then yes=1; else args+=("$a"); fi
+  done
+  set -- ${args[@]+"${args[@]}"}
   local dir; dir=$(run_dir "${1:-}")
   local repo; repo=$(git rev-parse --show-toplevel) || die "not in a git repo"
   local base; base=$(run_base "$dir")
@@ -215,6 +266,24 @@ cmd_apply() {
   # (export_patch); git apply refuses paths outside the repo, inside .git or behind a symlink.
   local patch; patch=$(mktemp)
   export_patch "$dir" >"$patch" || { rm -f -- "$patch"; die "couldn't export the run's changes"; }
+  # The checkpoint before anything lands in the repo (see scan_patch).
+  local out status=0; out=$(mktemp)
+  scan_patch "$patch" >"$out" || status=$?
+  case $status in
+    0) ;;
+    1)
+      echo "dsh-vm: the scan found warnings:" >&2; show_findings "$out"
+      if (( ! yes )); then
+        rm -f -- "$patch" "$out"
+        die "not applied; review the changes (dsh-vm diff $dir), then: dsh-vm apply $dir --yes"
+      fi
+      echo "dsh-vm: applying anyway (--yes)" >&2 ;;
+    2)
+      echo "dsh-vm: the scan BLOCKED this run:" >&2; show_findings "$out"; rm -f -- "$patch" "$out"
+      die "not applied: the changes contain one of your API keys. Revoke that key; there is no override." ;;
+    *) rm -f -- "$patch" "$out"; die "not applied: the output scan could not run (exit $status)" ;;
+  esac
+  rm -f -- "$out"
   git -C "$repo" apply --allow-empty "$patch" || { rm -f -- "$patch"; die "the patch didn't apply"; }
   rm -f -- "$patch"
   mkdir -p -- "$repo/.handoff"
@@ -276,6 +345,6 @@ cmd_build() {
 }
 
 case ${1:-} in
-  run|apply|diff|exec|clean|list|log|build) cmd=$1; shift; "cmd_$cmd" "$@" ;;
-  *) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  run|apply|scan|diff|exec|clean|list|log|build) cmd=$1; shift; "cmd_$cmd" "$@" ;;
+  *) sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
