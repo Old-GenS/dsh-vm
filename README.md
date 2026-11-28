@@ -52,6 +52,22 @@ at clone time. `dsh-vm exec` runs a check (say, the plan's tests) in a VM withou
 `apply` copies `report.md` and `last-run.log` only when they are regular files, not symlinks the
 agent planted. The host writes the log through a descriptor opened before the VM starts.
 
+**Nothing lands in your repo unscanned.** `dsh-vm apply` (and `dsh-vm scan`) runs the run's patch
+through the output scanner vendored from agent-hive (`image/scan/`), in a container with no network.
+It reads added lines only:
+
+- **Blocks** when one of your API keys appears: the DeepSeek key the VM was given, and any other
+  provider or GitHub token set in your environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+  `OPENROUTER_API_KEY`, `GH_TOKEN`, … plus names you add in `DSH_VM_SCAN_VARS`). `apply` refuses,
+  with no override.
+- **Warns** about secret-looking strings, changes that run code outside the sandbox once you commit
+  and push (CI workflows, `package.json` install hooks, submodules, new executables), and code that
+  often hides a payload (`curl … | sh`, long base64/hex blobs, reads of `~/.ssh`, `~/.aws`, `.netrc`).
+  `apply` stops until you re-run it with `--yes`.
+
+It is patterns, not a model, so text in the diff cannot talk its way past it. Keys reach the
+scanner on stdin and are only ever shown masked (first four characters and the length).
+
 dsh runs as **root** inside the VM, so it can `dnf install` whatever a task needs. Under rootless
 Podman that root is your own unprivileged user on the host, and files it writes come back owned
 by you. (sudo would not work anyway: under krun the image reaches the VM over virtiofs, where
@@ -120,7 +136,9 @@ dsh-vm list
 dsh-vm log                                # follow the newest run's log live (Ctrl+C stops watching)
 dsh-vm diff ~/.cache/dsh-vm/runs/<run> --stat   # what changed (the patch is made in a VM)
 dsh-vm exec ~/.cache/dsh-vm/runs/<run> -- npm test   # run a check in a VM, without the key
-dsh-vm apply ~/.cache/dsh-vm/runs/<run>   # replay changes into the repo (uncommitted)
+dsh-vm scan ~/.cache/dsh-vm/runs/<run>    # check the changes for your keys and risky code
+dsh-vm apply ~/.cache/dsh-vm/runs/<run>   # scan, then replay changes into the repo (uncommitted)
+dsh-vm apply ~/.cache/dsh-vm/runs/<run> --yes   # apply despite warnings, after reviewing them
 dsh-vm clean ~/.cache/dsh-vm/runs/<run>   # or: dsh-vm clean --all
 dsh-vm build                              # rebuild the image (new dsh, edited profile)
 ```
@@ -141,6 +159,16 @@ dsh-vm build                              # rebuild the image (new dsh, edited p
 | `DSH_VM_RUNS` | `~/.cache/dsh-vm/runs` | Where run dirs go; `apply`/`clean` refuse anything else |
 | `DSH_VM_NPM_CACHE` | `dsh-vm-npm` | Prefix of the per-repo podman volume for npm's download cache (`<prefix>-<repo hash>`) |
 | `DSH_VM_CACHE` | `dsh-vm-cache` | Prefix of the per-repo podman volume for `~/.cache`: Playwright/Puppeteer browsers, corepack's pnpm/yarn |
+| `DSH_VM_SCAN_VARS` | (empty) | extra environment variable names whose values the output scan treats as keys that block an apply |
+
+## Tests
+
+```bash
+node --test test/scan.test.ts   # the output scan (Node 24, no dependencies)
+```
+
+The last test checks `image/scan/output-scan.ts` is byte-identical to agent-hive's when agent-hive
+is checked out next to this repo.
 
 ## Updating
 

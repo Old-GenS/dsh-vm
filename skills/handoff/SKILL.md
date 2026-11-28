@@ -153,6 +153,11 @@ could point at any file on this machine.
   run has often finished the work and then looped, so run the Acceptance commands before
   deciding.
 - Run `dsh-vm diff <run dir> --stat` to see what actually changed (new files included).
+- Run `dsh-vm scan <run dir>`: the output scan over the run's patch. **BLOCK** means one of the
+  host's API keys is in the changes: say so first in the report; the run cannot be applied, and the
+  user should revoke that key. **WARN** lines (CI workflows, install scripts, submodules, new
+  executables, secret-looking strings, `curl | sh`, long blobs, credential-file reads) go in the
+  report one by one, each with whether the plan explains it.
 - Run each **Acceptance** command as `dsh-vm exec <run dir> -- <command>` (for a shell line:
   `dsh-vm exec <run dir> -- sh -c '<command>'`) and compare against its expected result.
 - Review the code: read the full `dsh-vm diff <run dir>` (it includes new files). Check it against `.handoff/plan.md` for bugs, missing or half-done steps,
@@ -162,7 +167,7 @@ could point at any file on this machine.
 
 ## 5. Report
 
-Report: exit status, files changed (from git, not the report) — naming separately any file that
+Report: exit status, the output scan result (clean, each warning, or blocked), files changed (from git, not the report) — naming separately any file that
 was not in **Files to touch**, with the reason it changed — each Acceptance check with
 pass/fail, any Acceptance commands left unchecked before the run, your code review findings
 (or that you found none), anything the executor said it could not do, and the exact next
@@ -174,9 +179,12 @@ Do not re-plan, patch, or fix failures yourself unless the user asks.
 
 ## 6. Apply or clean (only when the user says so)
 
-- Apply: from the repo's top-level directory run `dsh-vm apply <run dir>`. It replays the
-  run's changes as uncommitted changes (new files untracked) and copies `report.md` and
-  `last-run.log` into `.handoff/`. Then run `dsh-vm clean <run dir>`.
+- Apply: from the repo's top-level directory run `dsh-vm apply <run dir>`. It scans the patch
+  first, then replays the run's changes as uncommitted changes (new files untracked) and copies
+  `report.md` and `last-run.log` into `.handoff/`. Then run `dsh-vm clean <run dir>`.
+  - If the scan warned, `apply` stops. Add `--yes` only when the user has seen those warnings in
+    your report and still said to apply; never add it on your own.
+  - A blocked run cannot be applied. Tell the user, and suggest revoking the key and cleaning the run.
 - Discard: run `dsh-vm clean <run dir>`.
 
 The user reviews the diff and commits, including `.handoff/plan.md`. `report.md` and

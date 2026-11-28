@@ -32,5 +32,7 @@ ENV DSH_HOME=/opt/dsh HOME=/root
 COPY package.json pnpm-workspace.yaml cordis.yml cordis.patch.yml /opt/dsh/profiles/headless/
 # The egress proxy the VM's only network path points at (see bin/dsh-vm).
 COPY proxy/ /opt/egress/
+# The output scan that dsh-vm apply and dsh-vm scan run over a run's patch (see bin/dsh-vm).
+COPY scan/ /opt/scan/
 
 WORKDIR /work
