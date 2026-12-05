@@ -114,7 +114,8 @@ From the top-level directory, run the EXECUTOR with the Bash tool,
 `run_in_background: true` and `timeout: 7200000` (120 minutes, the Bash tool's maximum; its default
 background limit of 30 minutes would kill a long run early). dsh-vm stops the VM itself after
 `DSH_VM_TIMEOUT_MIN` (110 by default); keep that at 110 or less so dsh-vm, not the Bash tool, ends
-a run that runs out of time. dsh-vm clones the repo (with `.handoff/`) into a new run dir,
+a run that runs out of time. Use the `DSH_VM_CPUS` / `DSH_VM_MEMORY` the README's Resources section
+recommends for this host. dsh-vm clones the repo (with `.handoff/`) into a new run dir,
 prints its path first, and writes dsh's output to `<run dir>/.handoff/last-run.log`:
 
     dsh-vm run "Implement .handoff/plan.md exactly as written. Before you finish, write .handoff/report.md listing files changed, commands run and their results, anything you could not do, and the exact next step. If a step is wrong or impossible, stop and report instead of improvising. Do not commit, push, or switch branches. If the plan's Parallel work section lists workstreams, delegate each one to a teammate or subagent with your agent-team or subagent tools, give each only its own files, wait for all of them, then run the integration step yourself; say in the report which workstreams were delegated."
@@ -181,7 +182,11 @@ Do not re-plan, patch, or fix failures yourself unless the user asks.
 
 - Apply: from the repo's top-level directory run `dsh-vm apply <run dir>`. It scans the patch
   first, then replays the run's changes as uncommitted changes (new files untracked) and copies
-  `report.md` and `last-run.log` into `.handoff/`. Then run `dsh-vm clean <run dir>`.
+  `report.md` and `last-run.log` into `.handoff/`. Run `apply` as its own command and check that
+  it succeeded before running `dsh-vm clean <run dir>`. Never chain or pipe them
+  (`dsh-vm apply … | tail && dsh-vm clean …` cleans even when apply refuses, because the pipe
+  reports tail's exit status). `apply` refuses when the repo's HEAD moved since the run, so don't
+  commit to a repo while a run on it is in progress; put needed changes in `## Amendments` or wait.
   - If the scan warned, `apply` stops. Add `--yes` only when the user has seen those warnings in
     your report and still said to apply; never add it on your own.
   - A blocked run cannot be applied. Tell the user, and suggest revoking the key and cleaning the run.
