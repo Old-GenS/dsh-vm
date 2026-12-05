@@ -182,6 +182,14 @@ is checked out next to this repo.
 | The dsh profile (model, reasoning, bundles) | Edit `image/cordis.patch.yml` or `image/package.json`, then `bin/dsh-vm build` |
 | libkrun / crun-krun | Host packages: `sudo dnf upgrade` |
 
+dsh runs in two places, each with its own copy of the headless profile: in the VM (this image,
+`ARG DSH_VERSION` and the profile files in `image/`, live only after `dsh-vm build`) and on the host
+for the `handoff-local` skill (`npm i -g @deepseek-ai/dsh@<version>`, profile in
+`~/.dsh/profiles/headless/`). Bump both together and keep `~/.dsh/profiles/headless/*` identical to
+the profile files in `image/`: a version that drops a profile bundle breaks whichever copy lags.
+Before bumping, pull this repo and check its open pull requests; then `dsh-vm build`, sync the host
+profile, and smoke-test both paths (a shell command and a subagent delegation).
+
 `dsh-vm build` removes the dangling image layers it leaves behind. Each repo has its own cache
 volumes, so a run on one repo can't plant anything a run on another uses. List them with
 `podman volume ls --filter name=dsh-vm-` and remove one with `podman volume rm <name>`; volumes
@@ -192,3 +200,7 @@ from before this change (`dsh-vm-npm`, `dsh-vm-cache`) are no longer used and ca
 The VM itself costs ~30 MB. What runs inside costs the same as on the host: dsh ~200 MB, a Vite
 build or test run ~500 MB, headless Chromium ~0.5–1 GB. On a 7–8 GB machine run one
 browser-heavy handoff at a time.
+
+On a 4-core, ~7 GB host, run handoffs with `DSH_VM_CPUS=3 DSH_VM_MEMORY=4g` (one core stays free
+for the desktop), and add `DSH_VM_STALL_MIN=30` for long CPU-bound runs such as a balance harness.
+Avoid heavy host jobs (host-side browser checks, benchmarks) while a VM run is going.
