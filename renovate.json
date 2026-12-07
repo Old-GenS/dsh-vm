@@ -8,18 +8,6 @@
     "dependencies"
   ],
   "prConcurrentLimit": 3,
-  "enabledManagers": [
-    "custom.regex"
-  ],
-  "packageRules": [
-    {
-      "description": "A major (a new Fedora release, a breaking dsh) changes what every handoff runs on. List it on the dashboard, open no PR until approved there.",
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "dependencyDashboardApproval": true
-    }
-  ],
   "customManagers": [
     {
       "description": "dsh, the agent inside the VM, pinned in the image. It is a prerelease line (0.2.2-rc.N), so the value may carry a suffix. The host copy for handoff-local is bumped by hand (README, Updating).",
