@@ -175,7 +175,7 @@ containers; after a dsh bump, a real run on the host is still worth doing (see U
 
 [Renovate](https://docs.renovatebot.com/) (`renovate.json`) opens PRs for new dsh releases
 (`DSH_VERSION`), the Fedora base image, Node and the GitHub Actions, one PR per update,
-majors included. Merge them by hand once CI passes. A dsh PR updates the VM only: after merging
+majors included. Renovate merges each one itself once CI passes; a PR with failing CI stays open. A dsh PR updates the VM only: after merging
 it, bump the host copy and profile by hand as Updating describes.
 
 ## Updating
