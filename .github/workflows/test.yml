@@ -27,3 +27,36 @@ jobs:
         run: bash -n dsh-vm/bin/dsh-vm
       - name: Output scan tests
         run: node --test dsh-vm/test/scan.test.ts
+
+  # Builds the VM image the way `dsh-vm build` does, so a Renovate bump (dsh, the Fedora base) or an
+  # edit under image/ is proven to build before it merges. It runs as a plain container here: CI
+  # has no libkrun, so the real VM run stays a manual check on the host.
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: podman build -t localhost/dsh-vm:ci image
+      - name: dsh runs and is the pinned version
+        run: |
+          want=$(sed -n 's/^ARG DSH_VERSION=//p' image/Containerfile)
+          got=$(podman run --rm localhost/dsh-vm:ci dsh --version 2>&1 | tail -n1)
+          echo "pinned $want, image has $got"
+          test "$got" = "$want"
+      - name: The output scan runs in the image
+        run: |
+          printf '%s\n' 'diff --git a/a.txt b/a.txt' 'new file mode 100644' '--- /dev/null' '+++ b/a.txt' '@@ -0,0 +1 @@' '+hello' >clean.patch
+          podman run --rm -i --network none --read-only -v "$PWD/clean.patch:/scan/run.patch:ro" \
+            localhost/dsh-vm:ci node /opt/scan/scan.ts /scan/run.patch </dev/null
+      - name: The egress proxy serves public sites and refuses private ones
+        run: |
+          podman network create --internal --disable-dns ci-net
+          podman run -d --name ci-egress --network podman --network ci-net localhost/dsh-vm:ci node /opt/egress/serve.ts
+          for i in $(seq 50); do podman logs ci-egress 2>&1 | grep -q '^egress: listening' && break; sleep 0.2; done
+          ip=$(podman inspect --format '{{(index .NetworkSettings.Networks "ci-net").IPAddress}}' ci-egress)
+          code() { podman run --rm --network ci-net -e https_proxy="http://$ip:3128" -e http_proxy="http://$ip:3128" \
+                     localhost/dsh-vm:ci curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" || true; }
+          pub=$(code https://example.com); meta=$(code http://169.254.169.254/); lan=$(code http://10.0.0.1/)
+          around=$(podman run --rm --network ci-net localhost/dsh-vm:ci curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://example.com || true)
+          echo "public $pub, metadata $meta, private $lan, around the proxy $around"
+          test "$pub" = 200 && test "$meta" = 403 && test "$lan" = 403 && test "$around" = 000
