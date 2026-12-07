@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # dsh-vm and agent-hive side by side, so the test can check the vendored scanner is unchanged.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: dsh-vm
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: Old-GenS/agent-hive
           path: agent-hive
