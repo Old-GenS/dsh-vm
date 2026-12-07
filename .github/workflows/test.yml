@@ -32,7 +32,7 @@ jobs:
   # edit under image/ is proven to build before it merges. It runs as a plain container here: CI
   # has no libkrun, so the real VM run stays a manual check on the host.
   image:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - name: Build the image
