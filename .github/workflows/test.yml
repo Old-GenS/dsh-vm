@@ -22,7 +22,7 @@ jobs:
           path: agent-hive
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - name: Shell syntax
         run: bash -n dsh-vm/bin/dsh-vm
       - name: Output scan tests
