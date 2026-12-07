@@ -37,6 +37,14 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the image
         run: podman build -t localhost/dsh-vm:ci image
+      - name: The base is a released Fedora, not a pre-release or Rawhide
+        run: |
+          os=$(podman run --rm localhost/dsh-vm:ci sh -c '. /etc/os-release; echo "$PRETTY_NAME"')
+          echo "$os"
+          if grep -qiE 'prerelease|rawhide' <<<"$os"; then
+            echo "::error::$os is not a released Fedora; keep the previous release until it ships"
+            exit 1
+          fi
       - name: dsh runs and is the pinned version
         run: |
           want=$(sed -n 's/^ARG DSH_VERSION=//p' image/Containerfile)
