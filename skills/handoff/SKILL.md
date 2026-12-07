@@ -48,6 +48,16 @@ than it saves. These rules keep the prefix byte-identical:
   the user to commit or stash first, so the executor's diff is exactly its own work.
 - If `.handoff/.gitignore` does not exist, write it with these two lines:
   `report.md` and `last-run.log`.
+- Check how old the VM image is:
+  `echo $(( ($(date +%s) - $(podman image inspect --format '{{.Created.Unix}}' localhost/dsh-vm:latest 2>/dev/null || echo 0)) / 86400 ))`
+  prints its age in days (a huge number if the image is missing). If it is 30 or less, say nothing
+  and go on. If it is over 30, tell the user in one line ("Rebuilding the VM image first: it is N
+  days old; about 5–10 minutes"), then:
+  1. `git -C "$(dirname "$(readlink -f "$(command -v dsh-vm)")")/.." pull --ff-only` picks up the
+     latest dsh-vm (new agent version, Fedora). If it fails, say so in one line and carry on.
+  2. `dsh-vm build --no-cache` with the Bash tool's `run_in_background: true` and
+     `timeout: 1800000`. Wait for it to finish. If it fails, stop and show the user its last lines.
+  3. Tell the user in one line that the image is rebuilt, and go on.
 - Run `dsh-vm list`. If an earlier run of this repo is listed, ask the user whether to apply
   or clean it before starting a new one; don't leave old runs piling up.
 
