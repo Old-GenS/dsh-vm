@@ -1,6 +1,6 @@
 # The handoff VM: dsh plus the tools a handoff may need (git, Node 24, headless Chromium).
 # Runs under podman --runtime krun, so each handoff gets its own kernel.
-FROM registry.fedoraproject.org/fedora:46
+FROM registry.fedoraproject.org/fedora:45
 
 RUN dnf -y install --setopt=install_weak_deps=False \
       nodejs24 nodejs24-bin nodejs24-npm nodejs24-npm-bin \
