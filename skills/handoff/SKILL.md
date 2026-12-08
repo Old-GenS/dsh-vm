@@ -94,6 +94,11 @@ Write `.handoff/plan.md` with exactly these sections:
   commands; don't write or run extra end-to-end tests, and don't run a script against a server
   or service the plan doesn't set up for it. If something outside Acceptance fails, note it in
   the report and finish.
+- **Constraints** also always includes, so a stopped run never loses work: write every output
+  the report or a later step needs (balance JSON, measurements, screenshots, logs) under
+  `.handoff/results/` in the repo clone, never under `/tmp` (the VM's `/tmp` is gone when the VM
+  stops; the clone stays, isolated as before); and append each step's outcome to
+  `.handoff/report.md` as soon as the step finishes, not only at the end.
 - The clone has no `node_modules` or other ignored files. If Acceptance needs them, make
   installing them (e.g. `npm ci`) the first step.
 - Browser checks: the VM has `chromium-browser` (headless) and 2 GB of RAM. Ask for one
@@ -117,6 +122,12 @@ code does not exist yet, so this tests the command, not the result:
   user.
 - If a command cannot be tried on a small example (a full app build, anything needing a
   running service), leave it as written and name it in your report as unchecked.
+
+**Time budget.** Before running, add up the plan's long steps (each balance run, build, test
+suite or browser check at its measured or estimated minutes in the VM, plus ~15 minutes for
+implementation). If the total is over 80 minutes, split the work into several smaller plans run
+one after another (e.g. one tuning round or one hero per run). Never launch a plan you expect to
+come within 30 minutes of the 110-minute limit.
 
 ## 3. Run the executor
 
