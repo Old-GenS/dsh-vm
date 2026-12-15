@@ -51,6 +51,16 @@ jobs:
           got=$(podman run --rm localhost/dsh-vm:ci dsh --version 2>&1 | tail -n1)
           echo "pinned $want, image has $got"
           test "$got" = "$want"
+      # nodejs24-full-i18n is only a weak dependency, so a rebuild without it looks fine
+      # until code touches Intl.Segmenter (dsh reads its model-listing badges through it).
+      - name: Node has full ICU data (Intl.Segmenter works)
+        run: |
+          podman run --rm localhost/dsh-vm:ci node -e '
+            const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+            const parts = Array.from(seg.segment("ab"), p => p.segment)
+            if (parts.length !== 2) process.exit(1)
+            console.log("Intl.Segmenter ok")
+          '
       - name: The output scan runs in the image
         run: |
           printf '%s\n' 'diff --git a/a.txt b/a.txt' 'new file mode 100644' '--- /dev/null' '+++ b/a.txt' '@@ -0,0 +1 @@' '+hello' >clean.patch
