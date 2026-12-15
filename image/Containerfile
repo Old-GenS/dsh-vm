@@ -2,9 +2,9 @@
 # Runs under podman --runtime krun, so each handoff gets its own kernel.
 FROM registry.fedoraproject.org/fedora:45
 
-# nodejs24-full-i18n is only a weak dependency, so it is named here: without its ICU data,
-# Intl.Segmenter segfaults Node, and dsh dies with exit 139 on its first model reply.
-RUN dnf -y install --setopt=install_weak_deps=False \
+# Weak dependencies stay on: Fedora splits runtime-essential pieces (e.g. nodejs24's ICU data
+# in nodejs24-full-i18n) into weak deps, and skipping them broke dsh silently once.
+RUN dnf -y install \
       nodejs24 nodejs24-bin nodejs24-full-i18n nodejs24-npm nodejs24-npm-bin \
       chromium git-core findutils procps-ng which diffutils \
       ripgrep fd-find jq curl unzip tar gzip xz patch less file tree python3 \
@@ -26,7 +26,7 @@ RUN echo 'CHROMIUM_FLAGS+=" --no-sandbox"' >> /etc/chromium/chromium.conf
 COPY no-ipv6.c /tmp/no-ipv6.c
 RUN gcc -O2 -o /usr/local/bin/no-ipv6 /tmp/no-ipv6.c && rm /tmp/no-ipv6.c
 
-ARG DSH_VERSION=0.2.2-rc.5
+ARG DSH_VERSION=0.3.0-rc.2
 RUN npm install -g "@deepseek-ai/dsh@${DSH_VERSION}" corepack && corepack enable \
     && npm cache clean --force
 

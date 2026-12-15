@@ -8,9 +8,18 @@
     "dependencies"
   ],
   "prConcurrentLimit": 0,
+  "packageRules": [
+    {
+      "description": "dsh is on a prerelease line (x.y.z-rc.N). Renovate ignores unstable versions by default, so it never proposed a newer rc. Never automerge dsh: CI proves the image builds and scans, not that a new dsh line still loads the profile.",
+      "matchPackageNames": ["@deepseek-ai/dsh"],
+      "ignoreUnstable": false,
+      "respectLatest": false,
+      "automerge": false
+    }
+  ],
   "customManagers": [
     {
-      "description": "dsh, the agent inside the VM, pinned in the image. It is a prerelease line (0.2.2-rc.N), so the value may carry a suffix. The host copy for handoff-local is bumped by hand (README, Updating).",
+      "description": "dsh, the agent inside the VM, pinned in the image. It is a prerelease line (0.3.0-rc.N), so the value may carry a suffix. The host copy for handoff-local is bumped by hand (README, Updating).",
       "customType": "regex",
       "managerFilePatterns": [
         "/^image\\/Containerfile$/"
