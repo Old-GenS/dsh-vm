@@ -1,6 +1,6 @@
 # The handoff VM: dsh plus the tools a handoff may need (git, Node 24, headless Chromium).
 # Runs under podman --runtime krun, so each handoff gets its own kernel.
-FROM registry.fedoraproject.org/fedora:45
+FROM registry.fedoraproject.org/fedora:46
 
 # nodejs24-full-i18n is only a weak dependency, so it is named here: without its ICU data,
 # Intl.Segmenter segfaults Node, and dsh dies with exit 139 on its first model reply.
