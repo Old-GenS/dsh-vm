@@ -1,6 +1,6 @@
 # The handoff VM: dsh plus the tools a handoff may need (git, Node 24, headless Chromium).
 # Runs under podman --runtime krun, so each handoff gets its own kernel.
-FROM registry.fedoraproject.org/fedora:45
+FROM registry.fedoraproject.org/fedora:46
 
 # Weak dependencies stay on: Fedora splits runtime-essential pieces (e.g. nodejs24's ICU data
 # in nodejs24-full-i18n) into weak deps, and skipping them broke dsh silently once.
